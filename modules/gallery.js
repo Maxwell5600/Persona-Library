@@ -1501,7 +1501,7 @@ export function createPersonaLibrary(container, adapter, options = {}) {
         openDialog(el('div', { class: 'pl-dialog-modal' }, [
             el('div', { class: 'pl-dialog-title', text: `Merge \u201c${label}\u201d into the main persona` }),
             el('div', { class: 'pl-dialog-body' }, [
-                el('div', { class: 'pl-merge-hint', text: 'Everything this incarnation has that the main persona doesn\u2019t is added to the main persona, then this incarnation is removed. If both have a description, this one\u2019s is added as a new section; sections and variants the main lacks are added; the lorebook is only filled in if the main has none. The main\u2019s name and injection settings stay as they are.' }),
+                el('div', { class: 'pl-merge-hint', text: 'Everything this incarnation has that the main persona doesn\u2019t is added to the main persona, then this incarnation is removed. Only new text is added: anything in this incarnation\u2019s description that the main\u2019s doesn\u2019t already say is added to the main\u2019s description (no duplicates); sections and variants the main lacks are added; the lorebook is only filled in if the main has none. The main\u2019s name and injection settings stay as they are.' }),
                 el('div', { class: 'pl-dialog-label', text: 'Photo & gallery' }),
                 optMerge.row, optReplace.row, optKeep.row,
                 el('div', { class: 'pl-sections-hint', text: 'You\u2019ll end up on the main persona. This can\u2019t be undone.' }),

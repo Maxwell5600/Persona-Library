@@ -16,6 +16,12 @@
  */
 export const CHANGELOG = [
     {
+        version: '1.12.1',
+        fixed: [
+            "Merging an incarnation no longer adds its old description as a new \u201c(core)\u201d section. Only the text the main persona doesn\u2019t already have is added to the main\u2019s own description, and a same-titled section is merged into the existing one instead of duplicated.",
+        ],
+    },
+    {
         version: '1.12.0',
         added: [
             "Merge an incarnation into the main persona (incarnation dropdown \u2192 \u201cMerge an incarnation into the main\u2026\u201d). Everything the incarnation has that the main lacks is added to the main persona, then the incarnation is removed. Photo & gallery: Combine (keep the main\u2019s photo, add the incarnation\u2019s images), Replace (the main\u2019s photo and gallery are replaced), or Keep the main\u2019s (the incarnation\u2019s images are discarded).",

@@ -1957,29 +1957,61 @@ const mergeNorm = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase
 const nodeSig = (n) => JSON.stringify(n, (k, v) => (k === 'id' || k === 'collapsed' ? undefined : v));
 
 /**
+ * Folds `incText` into `baseText` WITHOUT repeating what's already there.
+ *  - the incarnation's text already contained in the base's -> base unchanged
+ *  - the incarnation's text contains all of the base's (the usual "same text,
+ *    plus more" case) -> the incarnation's text, which is base + the extra
+ *  - otherwise only the paragraphs/sentences the base lacks are appended
+ * Returns the merged text (the base's own text when there is nothing new).
+ */
+function mergeProse(baseText, incText) {
+    const base = String(baseText ?? '');
+    const inc = String(incText ?? '');
+    const nb = mergeNorm(base);
+    const ni = mergeNorm(inc);
+    if (!ni || nb.includes(ni)) return base;
+    if (!nb) return inc;
+    if (ni.includes(nb)) return inc.trim();
+    const added = [];
+    for (const para of inc.split(/\n\s*\n/)) {
+        const np = mergeNorm(para);
+        if (!np || nb.includes(np)) continue;
+        const sentences = para.trim().split(/(?<=[.!?])\s+/).filter((s) => mergeNorm(s));
+        const fresh = sentences.filter((s) => !nb.includes(mergeNorm(s)));
+        added.push(fresh.length === sentences.length ? para.trim() : fresh.join(' '));
+    }
+    return added.length ? `${base.trimEnd()}\n\n${added.join('\n\n')}`.trim() : base;
+}
+
+/**
  * Pure: folds everything the incarnation has and the base lacks into the base.
- * Name and injection position/depth/role stay the base's; the lorebook is only
- * taken when the base has none. Returns { snap, report }.
+ * The description text is merged into the base's own description (only the new
+ * text is added, never a duplicate); a section with the same title as one the
+ * base has is merged the same way, otherwise it is added. Name and injection
+ * position/depth/role stay the base's; the lorebook is only taken when the
+ * base has none. Returns { snap, report }.
  */
 function mergeIncarnationText(base, inc, incName) {
+    void incName;
     const bs = base.sections ?? { core: base.desc?.description ?? '', sections: [] };
     const is = inc.sections ?? { core: inc.desc?.description ?? '', sections: [] };
     const report = { core: false, sections: 0, variants: 0 };
-    let core = bs.core ?? '';
+    const baseCore = bs.core ?? '';
+    const core = mergeProse(baseCore, is.core);
+    if (core !== baseCore) report.core = true;
     const sections = structuredClone(bs.sections ?? []);
     const have = new Set(sections.map((s) => `${mergeNorm(s.title)}\u0000${mergeNorm(s.content)}`));
-    const incCore = String(is.core ?? '').trim();
-    if (incCore) {
-        if (!core.trim()) { core = is.core; report.core = true; }
-        else if (mergeNorm(incCore) !== mergeNorm(core)) {
-            const title = `${incName} (core)`;
-            const sig = `${mergeNorm(title)}\u0000${mergeNorm(incCore)}`;
-            if (!have.has(sig)) { sections.push({ title, content: incCore, enabled: true }); have.add(sig); report.sections += 1; }
-        }
-    }
     for (const s of is.sections ?? []) {
         const sig = `${mergeNorm(s.title)}\u0000${mergeNorm(s.content)}`;
         if (have.has(sig)) continue;
+        // Same-titled free-text section: fold the new text into it instead of adding a second one.
+        const same = !Array.isArray(s.fields) ? sections.find((x) => !Array.isArray(x.fields) && mergeNorm(x.title) === mergeNorm(s.title)) : null;
+        if (same) {
+            const merged = mergeProse(same.content, s.content);
+            if (merged !== same.content) { same.content = merged; report.sections += 1; }
+            have.add(sig);
+            continue;
+        }
         sections.push(structuredClone(s));
         have.add(sig);
         report.sections += 1;

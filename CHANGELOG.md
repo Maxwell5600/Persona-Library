@@ -9,6 +9,11 @@ nothing parses one from the other on purpose, so both stay simple and
 independently correct. If you add an entry to one, add the matching one to
 the other.
 
+## v1.12.1
+
+### Fixed
+- Merging an incarnation no longer adds its old description as a new "(core)" section. Only the text the main persona doesn't already have is added to the main's own description, and a same-titled free-text section is merged into the existing one instead of duplicated.
+
 ## v1.12.0
 
 ### Added
