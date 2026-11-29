@@ -9,6 +9,25 @@ nothing parses one from the other on purpose, so both stay simple and
 independently correct. If you add an entry to one, add the matching one to
 the other.
 
+## v1.11.1
+
+### Changed
+- Incarnation dropdown: a single "Delete an incarnation…" entry opens its own list of deletable incarnations (with a Back item), so the main menu no longer grows with every incarnation.
+- Import is a page with a down arrow; Export is a page with an up arrow.
+
+### Fixed
+- Importing no longer renames incarnations: they keep exactly the name and tag they were exported with (no "(Imported)", no numbering).
+
+## v1.11.0
+
+### Added
+- **Export / Import** buttons in the toolbar (next to Folders). Export opens a searchable persona list; choose all incarnations or just the original and it saves one `.json` file. Import previews the file first.
+- Export files carry each persona's description, Sections, Variants, injection settings, name and every incarnation (with tag), plus one portrait per incarnation. Image galleries, image bindings, character/chat locks and folders are not included.
+- Import never overwrites: existing personas (matched by id, then name) can receive the file's versions as new incarnations, be imported as a separate persona, or be skipped. New personas are created complete with all their incarnations.
+
+### Changed
+- Toolbar rework: "New Persona" is a small yellow + person button; Worlds/Lorebooks and Folders sit next to it, followed by Import and Export; "Open native Persona menu" is now an icon at the right end of the toolbar.
+
 ## v1.10.4
 
 ### Added

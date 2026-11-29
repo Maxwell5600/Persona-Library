@@ -413,7 +413,26 @@ export function createPersonaLibrary(container, adapter, options = {}) {
                 globalThis.toastr?.error?.('Could not create persona.', 'Persona Library');
             }
         },
-    }, [el('i', { class: 'fa-solid fa-plus' }), el('span', { text: 'New Persona' })]);
+    }, [el('i', { class: 'fa-solid fa-user-plus' })]);
+    if (newBtn) { newBtn.title = 'New persona'; newBtn.setAttribute('aria-label', 'New persona'); }
+
+    // Import / Export of personas (+ their incarnations) to a single .json file.
+    const importBtn = !overlayMode && adapter.parseImportFile && el('button', {
+        class: 'pl-icon-btn', type: 'button', title: 'Import personas from a file', 'aria-label': 'Import personas',
+        onclick: () => startImport(),
+    }, [el('i', { class: 'fa-solid fa-file-arrow-down' })]);
+    const exportBtn = !overlayMode && adapter.exportPersonas && el('button', {
+        class: 'pl-icon-btn', type: 'button', title: 'Export personas to a file', 'aria-label': 'Export personas',
+        onclick: () => openExportDialog(),
+    }, [el('i', { class: 'fa-solid fa-file-arrow-up' })]);
+
+    // Icon-only switch to SillyTavern's original Persona UI (the "Back to Persona
+    // Library" button in index.js takes over while it's showing).
+    const nativeBtn = !overlayMode && el('button', {
+        class: 'pl-icon-btn pl-native-btn', type: 'button', 'aria-label': 'Open native Persona menu',
+        title: 'Open SillyTavern\u2019s native Persona menu (for functions Persona Library doesn\u2019t cover yet)',
+        onclick: () => document.getElementById('persona-library-native-toggle')?.click(),
+    }, [el('i', { class: 'fa-solid fa-arrow-up-right-from-square' })]);
 
     const grid = el('div', { class: 'pl-grid' });
     const gridWrap = el('div', { class: 'pl-grid-wrap' }, [grid]);
@@ -622,7 +641,7 @@ export function createPersonaLibrary(container, adapter, options = {}) {
     ]);
 
     root.append(
-        el('div', { class: 'pl-toolbar' }, [newBtn, search, sort, favFilterBtn, foldersBtn, size, count, loreBtn].filter(Boolean)),
+        el('div', { class: 'pl-toolbar' }, [newBtn, loreBtn, foldersBtn, importBtn, exportBtn, search, sort, favFilterBtn, size, count, nativeBtn].filter(Boolean)),
         compareBar,
         multiBar,
         el('div', { class: 'pl-body' }, [gridWrap]),
@@ -1663,13 +1682,168 @@ export function createPersonaLibrary(container, adapter, options = {}) {
             const deletable = (fresh?.list ?? []).filter((i) => !i.isOriginal);
             if (deletable.length) {
                 items.push('sep');
-                for (const inc of deletable) {
-                    items.push({ icon: 'fa-trash', label: `Delete \u201c${incarnationLabel(inc)}\u201d\u2026`, danger: true, onClick: () => deleteIncarnationFlow(p, inc) });
-                }
+                // One entry here; the (possibly long) list of deletable incarnations
+                // opens as its own menu so this one never grows with them.
+                items.push({
+                    icon: 'fa-trash', label: 'Delete an incarnation\u2026', danger: true,
+                    onClick: () => ctxMenu.open({
+                        x: r.left, y: r.bottom + 4, anchorRect: r,
+                        items: [
+                            { title: 'Delete which incarnation?' },
+                            ...deletable.map((inc) => ({ icon: 'fa-trash', label: incarnationLabel(inc), danger: true, onClick: () => deleteIncarnationFlow(p, inc) })),
+                            'sep',
+                            { icon: 'fa-arrow-left', label: 'Back', onClick: () => btn.click() },
+                        ],
+                    }),
+                });
             }
             ctxMenu.open({ x: r.left, y: r.bottom + 4, anchorRect: r, items });
         });
         return btn;
+    }
+
+    // -- Export / Import ----------------------------------------------------
+    function downloadJson(obj, filename) {
+        const blob = new Blob([JSON.stringify(obj)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = el('a', { href: url, download: filename });
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }
+
+    function openExportDialog() {
+        const all = sortPersonas(adapter.getPersonas() ?? [], 'name');
+        if (!all.length) { globalThis.toastr?.info?.('There are no personas to export.', 'Persona Library'); return; }
+        const picked = new Set();
+        const hasInc = all.some((x) => x.incarnationCount > 1);
+        const search = el('input', { type: 'search', class: 'pl-search pl-pick-search', placeholder: `Search ${all.length} persona${all.length === 1 ? '' : 's'}\u2026` });
+        const list = el('div', { class: 'pl-pick-list' });
+        const countLine = el('div', { class: 'pl-pick-selected-line' });
+        const scopeAll = el('input', { type: 'radio', name: 'pl-exp-scope', value: 'all', checked: true });
+        const scopeMain = el('input', { type: 'radio', name: 'pl-exp-scope', value: 'main' });
+        const shown = () => { const q = norm(search.value).trim(); return all.filter((x) => !q || norm(x.name).includes(q)); };
+        const updateCount = () => {
+            countLine.textContent = picked.size ? `${picked.size} selected` : 'Nothing selected yet.';
+            exportGo.disabled = !picked.size;
+        };
+        function renderList() {
+            const rows = shown();
+            list.replaceChildren(...(rows.length ? rows.map((x) => {
+                const cb = el('input', { type: 'checkbox', checked: picked.has(x.id) });
+                cb.addEventListener('change', () => { if (cb.checked) picked.add(x.id); else picked.delete(x.id); updateCount(); });
+                return el('label', { class: 'pl-pick-row' }, [
+                    cb,
+                    personaImg({ class: 'pl-pick-thumb', alt: x.name, loading: 'lazy', decoding: 'async', src: x.image }, x.id, adapter),
+                    el('span', { class: 'pl-pick-name', text: x.name }),
+                    x.incarnationCount > 1 ? el('span', { class: 'pl-pick-meta', text: `${x.incarnationCount} incarnations` }) : null,
+                ].filter(Boolean));
+            }) : [el('div', { class: 'pl-pick-empty', text: 'No personas match.' })]));
+        }
+        search.addEventListener('input', renderList);
+        const exportGo = el('button', { class: 'pl-btn pl-primary', type: 'button', text: 'Export', disabled: true });
+        const cancel = el('button', { class: 'pl-btn', type: 'button', text: 'Cancel', onclick: () => closeDialog() });
+        exportGo.onclick = async () => {
+            if (!picked.size) return;
+            exportGo.disabled = true; cancel.disabled = true; exportGo.textContent = 'Exporting\u2026';
+            try {
+                const ids = all.filter((x) => picked.has(x.id)).map((x) => x.id);
+                const data = await adapter.exportPersonas(ids, { allIncarnations: !hasInc || scopeAll.checked });
+                if (!data.personas.length) throw new Error('Nothing could be exported.');
+                downloadJson(data, `persona-library-export-${new Date().toISOString().slice(0, 10)}.json`);
+                globalThis.toastr?.success?.(`Exported ${data.personas.length} persona${data.personas.length === 1 ? '' : 's'}.`, 'Persona Library');
+                closeDialog();
+            } catch (e) {
+                console.error('[PersonaLibrary] export failed', e);
+                globalThis.toastr?.error?.(`Export failed: ${e?.message ?? e}`, 'Persona Library');
+                exportGo.disabled = false; cancel.disabled = false; exportGo.textContent = 'Export';
+            }
+        };
+        renderList();
+        updateCount();
+        openDialog(el('div', { class: 'pl-dialog-modal' }, [
+            el('div', { class: 'pl-dialog-title', text: 'Export personas' }),
+            el('div', { class: 'pl-dialog-body' }, [
+                search,
+                el('div', { class: 'pl-dialog-row' }, [
+                    el('button', { class: 'pl-btn', type: 'button', text: 'Select all shown', onclick: () => { for (const x of shown()) picked.add(x.id); renderList(); updateCount(); } }),
+                    el('button', { class: 'pl-btn', type: 'button', text: 'Clear', onclick: () => { picked.clear(); renderList(); updateCount(); } }),
+                ]),
+                list,
+                countLine,
+                hasInc && el('label', { class: 'pl-dialog-check' }, [scopeAll, el('span', { text: 'Include ALL incarnations' })]),
+                hasInc && el('label', { class: 'pl-dialog-check' }, [scopeMain, el('span', { text: 'Original persona only (skip other incarnations)' })]),
+                el('div', { class: 'pl-sections-hint', text: 'Saves each persona\u2019s description, sections, variants, settings and one portrait per incarnation. Image galleries, image bindings, character/chat locks and folders are not included.' }),
+            ].filter(Boolean)),
+            el('div', { class: 'pl-dialog-actions' }, [cancel, exportGo]),
+        ]));
+        search.focus();
+    }
+
+    function startImport() {
+        const input = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
+        input.addEventListener('change', async () => {
+            const file = input.files?.[0];
+            input.remove();
+            if (!file) return;
+            let parsed;
+            try { parsed = adapter.parseImportFile(await file.text()); }
+            catch (e) { globalThis.toastr?.error?.(e?.message ?? 'Could not read that file.', 'Persona Library'); return; }
+            openImportDialog(parsed, file.name);
+        });
+        document.body.append(input);
+        input.click();
+    }
+
+    function openImportDialog(parsed, fileName) {
+        const decisions = parsed.personas.map((p) => (p.match ? 'merge' : 'new'));
+        const rows = parsed.personas.map((p, i) => {
+            const n = p.incarnations.length;
+            const sel = el('select', { class: 'pl-select' }, [
+                p.match ? el('option', { value: 'merge', text: `Add as incarnation${n === 1 ? '' : 's'} of \u201c${p.match.name}\u201d` }) : null,
+                el('option', { value: 'new', text: p.match ? 'Import as a separate persona' : 'Import as a new persona' }),
+                el('option', { value: 'skip', text: 'Skip' }),
+            ].filter(Boolean));
+            sel.value = decisions[i];
+            sel.addEventListener('change', () => { decisions[i] = sel.value; });
+            return el('div', { class: 'pl-import-row' }, [
+                el('div', { class: 'pl-import-name' }, [
+                    el('span', { class: 'pl-pick-name', text: p.name }),
+                    el('span', { class: 'pl-pick-meta', text: `${n} incarnation${n === 1 ? '' : 's'}${p.match ? ' \u00b7 already in your library' : ''}` }),
+                ]),
+                sel,
+            ]);
+        });
+        const go = el('button', { class: 'pl-btn pl-primary', type: 'button', text: 'Import' });
+        const cancel = el('button', { class: 'pl-btn', type: 'button', text: 'Cancel', onclick: () => closeDialog() });
+        go.onclick = async () => {
+            go.disabled = true; cancel.disabled = true; go.textContent = 'Importing\u2026';
+            try {
+                const r = await adapter.importPersonas(parsed, decisions);
+                const bits = [];
+                if (r.created) bits.push(`${r.created} created`);
+                if (r.merged) bits.push(`${r.added} incarnation${r.added === 1 ? '' : 's'} added to ${r.merged} persona${r.merged === 1 ? '' : 's'}`);
+                if (r.skipped) bits.push(`${r.skipped} skipped`);
+                if (bits.length) globalThis.toastr?.success?.(bits.join(', ') + '.', 'Persona Library');
+                if (r.failed.length) globalThis.toastr?.error?.(`Could not import: ${r.failed.join('; ')}`, 'Persona Library');
+                closeDialog();
+                refresh();
+            } catch (e) {
+                console.error('[PersonaLibrary] import failed', e);
+                globalThis.toastr?.error?.(`Import failed: ${e?.message ?? e}`, 'Persona Library');
+                go.disabled = false; cancel.disabled = false; go.textContent = 'Import';
+            }
+        };
+        openDialog(el('div', { class: 'pl-dialog-modal' }, [
+            el('div', { class: 'pl-dialog-title', text: 'Import personas' }),
+            el('div', { class: 'pl-dialog-body' }, [
+                el('div', { class: 'pl-pick-selected-line', text: `${fileName} \u2014 ${parsed.personas.length} persona${parsed.personas.length === 1 ? '' : 's'}` }),
+                el('div', { class: 'pl-import-list' }, rows),
+                el('div', { class: 'pl-sections-hint', text: 'Nothing is overwritten. Image galleries aren\u2019t part of export files, so imported personas start with just their portrait.' }),
+            ]),
+            el('div', { class: 'pl-dialog-actions' }, [cancel, go]),
+        ]));
     }
 
     // -- comparison: pick two personas, inspect them side by side ----------

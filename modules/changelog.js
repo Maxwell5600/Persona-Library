@@ -16,6 +16,27 @@
  */
 export const CHANGELOG = [
     {
+        version: '1.11.1',
+        changed: [
+            "Incarnation dropdown: the delete entries no longer pile up in the menu. There is now a single \u201cDelete an incarnation\u2026\u201d entry that opens its own list of the incarnations that can be deleted (with a Back item).",
+            "Import is now a page with a down arrow and Export a page with an up arrow.",
+        ],
+        fixed: [
+            "Importing no longer renames incarnations. They keep exactly the name and tag they were exported with \u2014 no \u201c(Imported)\u201d and no numbering.",
+        ],
+    },
+    {
+        version: '1.11.0',
+        added: [
+            "Export / Import: two new toolbar buttons next to the Folders button. Export opens a searchable list of your personas \u2014 tick the ones you want (or \u201cSelect all shown\u201d), choose to include ALL incarnations or just the original, and it saves one .json file. Import reads that file back, on this or another install, and shows what it found before changing anything.",
+            "Export files carry each persona\u2019s description, Sections, Variants, injection settings, name and every incarnation (with its tag), plus one portrait per incarnation so imported personas aren\u2019t blank. Image galleries, image bindings, character/chat locks and folders are not included.",
+            "Import never overwrites. A persona that already exists (matched by id, then name) can have the file\u2019s versions added to it as new incarnations, be imported as a separate persona, or be skipped; new personas are created complete with all their incarnations.",
+        ],
+        changed: [
+            "Toolbar rework: \u201cNew Persona\u201d is now a small yellow + person button. The Worlds/Lorebooks and Folders buttons moved up next to it, followed by Import and Export. \u201cOpen native Persona menu\u201d is now just an icon at the right end of the toolbar (the \u201cBack to Persona Library\u201d button still appears while the native menu is showing).",
+        ],
+    },
+    {
         version: '1.10.4',
         added: [
             "Folders: a \u201cManual order\u201d choice in the sort menu (only inside a folder) lets you drag personas into any order. Mouse: click and drag; touch: press and hold, then drag. The order is saved per folder, works with search filters, and picking any other sort leaves your manual order in place for next time.",

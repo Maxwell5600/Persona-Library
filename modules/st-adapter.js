@@ -2248,6 +2248,301 @@ export async function setPersonaLockState(id, type, state) {
     notifyPersonaUpdated(id);
 }
 
+/*
+ * Export / Import — backs up personas (description, Sections, Variants,
+ * injection settings, name, tags) and their Incarnations to ONE .json file,
+ * and brings them back on this or another install.
+ *
+ * What travels: for every incarnation — name, tag, description + settings,
+ * Sections, Variants — plus ONE downscaled portrait per incarnation, so an
+ * imported persona isn't a blank face. What does NOT travel: the image
+ * galleries (their files live on the server, and would make the file huge),
+ * per-image bindings, SillyTavern's own character/chat locks (those point at
+ * characters and chats that may not exist on the other install), and
+ * Folders/favorites.
+ *
+ * Importing never overwrites anything. A persona that already exists (matched
+ * by id, then by name) can have the file's versions added to it as new
+ * Incarnations, be imported as a separate copy, or be skipped.
+ */
+const TRANSFER_FORMAT = 'persona-library-export';
+const TRANSFER_VERSION = 1;
+const TRANSFER_MAX_CHARS = 80 * 1024 * 1024;
+const TRANSFER_PORTRAIT_MAX_CHARS = 6 * 1024 * 1024;
+
+const blobToDataUrl = (blob) => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new Error('Could not read the image'));
+    r.readAsDataURL(blob);
+});
+
+function dataUrlToBlob(url) {
+    const m = /^data:([^;,]+);base64,(.*)$/s.exec(url);
+    if (!m) throw new Error('Bad image data');
+    const bin = atob(m[2]);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: m[1] });
+}
+
+/** Shrinks a portrait so a whole library stays a reasonable file size. */
+async function portraitToDataUrl(blob, max = 640) {
+    try {
+        const bmp = await createImageBitmap(blob);
+        const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bmp.width * scale));
+        canvas.height = Math.max(1, Math.round(bmp.height * scale));
+        canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+        bmp.close?.();
+        const out = await new Promise((res) => canvas.toBlob(res, 'image/webp', 0.88));
+        return await blobToDataUrl(out ?? blob);
+    } catch (e) {
+        console.warn('[PersonaLibrary] could not shrink a portrait for export', e);
+        return null;
+    }
+}
+
+async function slotPortraitForExport(id, rec, slot) {
+    try {
+        const live = !rec || slot.key === rec.activeKey;
+        let blob;
+        if (live) blob = await fetchAvatarBlob(id);
+        else if (slot.portrait?.path) {
+            const res = await fetch(galleryUrl(slot.portrait.path), { cache: 'no-cache' });
+            if (!res.ok) return null;
+            blob = await res.blob();
+        } else return null;
+        return await portraitToDataUrl(blob);
+    } catch (e) {
+        console.warn('[PersonaLibrary] portrait skipped in export', e);
+        return null;
+    }
+}
+
+/**
+ * Builds the export object for the given persona ids.
+ * allIncarnations=false exports only each persona's original incarnation.
+ */
+export async function exportPersonas(ids, { allIncarnations = true } = {}) {
+    const pu = powerUser();
+    const store = incStore();
+    const personas = [];
+    for (const id of ids ?? []) {
+        if (!(id in (pu.personas ?? {}))) continue;
+        const rec = store[id];
+        const multi = !!rec && Array.isArray(rec.slots) && rec.slots.length >= 2;
+        const slots = multi ? rec.slots : [{ key: MAIN_INC }];
+        const wanted = allIncarnations ? slots : slots.filter((s) => s.key === MAIN_INC);
+        const out = [];
+        for (const sl of wanted) {
+            const live = !multi || sl.key === rec.activeKey;
+            const snap = live ? captureLive(id) : sl.snapshot;
+            if (!snap) continue;
+            const snapshot = structuredClone(snap);
+            snapshot.gallery = null; // image files don't travel
+            const entry = {
+                key: sl.key,
+                isOriginal: sl.key === MAIN_INC,
+                name: live ? personaNameOf(id) : sl.name,
+                snapshot,
+                portrait: await slotPortraitForExport(id, multi ? rec : null, sl),
+            };
+            if (sl.tag) entry.tag = sl.tag;
+            out.push(entry);
+        }
+        if (!out.length) continue;
+        personas.push({ id, name: (out.find((o) => o.isOriginal) ?? out[0]).name, incarnations: out });
+    }
+    return {
+        format: TRANSFER_FORMAT,
+        version: TRANSFER_VERSION,
+        exportedAt: new Date().toISOString(),
+        allIncarnations: !!allIncarnations,
+        personas,
+    };
+}
+
+const dropUnsafeKeys = (k, v) => ((k === '__proto__' || k === 'constructor' || k === 'prototype') ? undefined : v);
+const clampStr = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+const finiteOr = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+
+/** Validates and rebuilds one incarnation from untrusted file data. Returns null if unusable. */
+function cleanImportedIncarnation(raw) {
+    const s = raw?.snapshot;
+    if (!s || typeof s !== 'object') return null;
+    const d = s.desc && typeof s.desc === 'object' ? s.desc : {};
+    const desc = {
+        description: clampStr(d.description, 200000),
+        position: finiteOr(d.position, 0),
+        depth: finiteOr(d.depth, 2),
+        role: finiteOr(d.role, 0),
+        lorebook: clampStr(d.lorebook, 300),
+    };
+    if (typeof d.title === 'string') desc.title = clampStr(d.title, 300);
+    let sections = null;
+    if (s.sections && typeof s.sections === 'object') {
+        sections = {
+            core: clampStr(s.sections.core, 200000),
+            sections: (Array.isArray(s.sections.sections) ? s.sections.sections : [])
+                .filter((x) => x && typeof x === 'object' && !Array.isArray(x))
+                .slice(0, 500)
+                .map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => ['string', 'number', 'boolean'].includes(typeof v)).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 200000) : v]))),
+        };
+    }
+    const variants = s.variants && typeof s.variants === 'object' ? normalizeVariants(s.variants) : null;
+    const name = clampStr(s.name || raw.name, 200).trim() || 'Imported persona';
+    const portrait = typeof raw.portrait === 'string'
+        && raw.portrait.length < TRANSFER_PORTRAIT_MAX_CHARS
+        && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(raw.portrait) ? raw.portrait : null;
+    const inc = { name, desc, sections, variants, portrait, isOriginal: raw.isOriginal === true || raw.key === MAIN_INC };
+    const tag = cleanIncTag(raw.tag);
+    if (tag) inc.tag = tag;
+    return inc;
+}
+
+/**
+ * Parses an export file's text. Throws a readable Error if it isn't one.
+ * Returns { exportedAt, personas: [{ name, incarnations, match }] } where
+ * `match` is the existing persona it would merge into ({ id, name }) or null.
+ */
+export function parseImportFile(text) {
+    if (typeof text !== 'string' || text.length > TRANSFER_MAX_CHARS) throw new Error('That file is too large to import.');
+    let data;
+    try { data = JSON.parse(text, dropUnsafeKeys); } catch { throw new Error('That file is not valid JSON.'); }
+    if (data?.format !== TRANSFER_FORMAT) throw new Error('That is not a Persona Library export file.');
+    if (!Number.isInteger(data.version) || data.version < 1) throw new Error('That export file is damaged (no version).');
+    if (data.version > TRANSFER_VERSION) throw new Error('That file was made by a newer version of Persona Library. Update the extension and try again.');
+    const pu = powerUser();
+    const existing = Object.entries(pu.personas ?? {}).map(([id, n]) => ({ id, name: String(typeof n === 'string' ? n : (n?.name ?? id)) }));
+    const personas = [];
+    for (const raw of Array.isArray(data.personas) ? data.personas : []) {
+        const incs = (Array.isArray(raw?.incarnations) ? raw.incarnations : []).map(cleanImportedIncarnation).filter(Boolean).slice(0, 100);
+        if (!incs.length) continue;
+        if (!incs.some((i) => i.isOriginal)) incs[0].isOriginal = true;
+        else { let seen = false; for (const i of incs) { if (i.isOriginal && seen) i.isOriginal = false; else if (i.isOriginal) seen = true; } }
+        const name = incs.find((i) => i.isOriginal).name;
+        const lower = name.trim().toLowerCase();
+        const hit = existing.find((e) => e.id === raw.id) ?? existing.find((e) => e.name.trim().toLowerCase() === lower) ?? null;
+        personas.push({ name, incarnations: incs, match: hit ? { id: hit.id, name: hit.name } : null });
+    }
+    if (!personas.length) throw new Error('That file doesn\u2019t contain any personas.');
+    return { exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt.slice(0, 40) : '', personas };
+}
+
+const snapshotFromImport = (inc, name) => ({
+    name,
+    desc: structuredClone(inc.desc),
+    sections: inc.sections ? structuredClone(inc.sections) : null,
+    variants: inc.variants ? structuredClone(inc.variants) : null,
+    gallery: null,
+});
+
+/** Adds the given imported incarnations to `rec` as parked slots. Rolls back its own files on failure. */
+async function addImportedSlots(id, rec, incs) {
+    const added = [];
+    try {
+        for (const inc of incs) {
+            // Keep the incarnation's own name exactly as exported \u2014 no "(imported)" or numbering.
+            const name = inc.name;
+            let portrait = null;
+            if (inc.portrait) {
+                try {
+                    let blob = dataUrlToBlob(inc.portrait);
+                    if (!/^image\/(png|jpeg|gif)$/.test(blob.type)) blob = await toPngBlob(blob);
+                    portrait = { path: await galleryUploadBlob(`pl-inc_${safeBase(id)}`, blob, id) };
+                } catch (e) { console.warn('[PersonaLibrary] imported portrait skipped', e); }
+            }
+            const slot = { key: incUid(), name, snapshot: snapshotFromImport(inc, name), portrait };
+            if (inc.tag) slot.tag = inc.tag;
+            rec.slots.push(slot);
+            added.push(slot);
+        }
+    } catch (e) {
+        rec.slots = rec.slots.filter((s) => !added.includes(s));
+        for (const s of added) await deleteSlotFiles(s);
+        throw e;
+    }
+    return added.length;
+}
+
+async function mergeImportedInto(id, p) {
+    return galleryEnqueue(id, async () => {
+        guardNoGeneration(id);
+        const store = incStore();
+        let rec = store[id];
+        const fresh = !rec;
+        if (!rec) {
+            rec = { activeKey: MAIN_INC, slots: [{ key: MAIN_INC, name: personaNameOf(id), snapshot: null, portrait: null }] };
+            store[id] = rec;
+        }
+        try {
+            const count = await addImportedSlots(id, rec, p.incarnations);
+            ctx()?.saveSettingsDebounced?.();
+            notifyPersonaUpdated(id);
+            return count;
+        } catch (e) {
+            if (fresh) delete store[id];
+            throw e;
+        }
+    });
+}
+
+async function createImportedPersona(p) {
+    const original = p.incarnations.find((i) => i.isOriginal) ?? p.incarnations[0];
+    const others = p.incarnations.filter((i) => i !== original);
+    const id = await createPersona(original.name);
+    try {
+        await galleryEnqueue(id, async () => {
+            writeLive(id, snapshotFromImport(original, original.name));
+            if (original.portrait) {
+                try {
+                    let blob = dataUrlToBlob(original.portrait);
+                    if (!/^image\/(png|jpeg)$/.test(blob.type)) blob = await toPngBlob(blob);
+                    await replaceAvatar(id, new File([blob], id, { type: blob.type }));
+                } catch (e) { console.warn('[PersonaLibrary] imported portrait skipped', e); }
+            }
+            if (others.length) {
+                const rec = { activeKey: MAIN_INC, slots: [{ key: MAIN_INC, name: original.name, snapshot: null, portrait: null }] };
+                if (original.tag) rec.slots[0].tag = original.tag;
+                incStore()[id] = rec;
+                try {
+                    await addImportedSlots(id, rec, others);
+                } catch (e) { delete incStore()[id]; throw e; }
+            }
+            ctx()?.saveSettingsDebounced?.();
+        });
+    } catch (e) {
+        try { await deletePersona(id); } catch (e2) { console.warn('[PersonaLibrary] could not clean up a failed import', e2); }
+        throw e;
+    }
+    return id;
+}
+
+/**
+ * Applies a parsed file. decisions[i] is 'merge' | 'new' | 'skip' for
+ * parsed.personas[i]. Returns { created, merged, added, skipped, failed: [string] }.
+ */
+export async function importPersonas(parsed, decisions) {
+    const res = { created: 0, merged: 0, added: 0, skipped: 0, failed: [] };
+    for (let i = 0; i < parsed.personas.length; i++) {
+        const p = parsed.personas[i];
+        let d = decisions?.[i] ?? 'skip';
+        try {
+            if (d === 'merge' && (!p.match || !(p.match.id in (powerUser().personas ?? {})))) d = 'new';
+            if (d === 'merge') { res.added += await mergeImportedInto(p.match.id, p); res.merged += 1; }
+            else if (d === 'new') { await createImportedPersona(p); res.created += 1; }
+            else res.skipped += 1;
+        } catch (e) {
+            console.error('[PersonaLibrary] import failed for', p.name, e);
+            res.failed.push(`${p.name}: ${e?.message ?? e}`);
+        }
+    }
+    ctx()?.saveSettingsDebounced?.();
+    return res;
+}
+
 export const stAdapter = {
     getPersonas,
     getActiveId,
@@ -2315,4 +2610,7 @@ export const stAdapter = {
     getCurrentChatLabel,
     composeVariants,
     getTokenCount,
+    exportPersonas,
+    parseImportFile,
+    importPersonas,
 };
