@@ -9,6 +9,17 @@ nothing parses one from the other on purpose, so both stay simple and
 independently correct. If you add an entry to one, add the matching one to
 the other.
 
+## v1.12.0
+
+### Added
+- **Merge into main** for incarnations: adds everything the incarnation has that the main persona lacks (description as a new section if both have one, sections, variants, lorebook if the main has none), then removes the incarnation. Photo & gallery: Combine, Replace, or Keep the main's.
+- **Make an incarnation the main persona** (swap to base): the chosen incarnation becomes the non-deletable main; the old main takes its place as an ordinary incarnation. Nothing is copied or lost; lock memory is re-pointed.
+- Optional **Include image galleries** in Export (off by default; originals, so files can be very large). Import restores them, including incarnation galleries.
+
+### Fixed
+- Persona Lore button now works for personas on other pages of the native persona list (widens the native page size to 1000, or jumps to the right page).
+- Imported template sections keep their fields.
+
 ## v1.11.1
 
 ### Changed

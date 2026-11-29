@@ -5,11 +5,6 @@ the native Persona Management panel with a full-bleed image grid and a proper
 detail view — browse, create, edit, and organize your personas the way you'd
 browse characters, instead of scrolling a cramped avatar strip.
 
-<img width="1906" height="918" alt="Screenshot 2026-11-28 214034" src="https://github.com/user-attachments/assets/260e2741-6a78-49b3-bb3a-b0d806e98cab" />
-<img width="1912" height="918" alt="Screenshot 2026-11-28 214406" src="https://github.com/user-attachments/assets/fc83b685-40c9-4135-a04c-19f68d8f3f3c" />
-
-
-BELOW ARE OLDER SCREENSHOTS UNTILL I HAVE FULLY UPDATED THE ABOVE WITH THE NEWER SCREENSHOTS
 <img width="1918" height="922" alt="Screenshot 2026-08-22 201148" src="https://github.com/user-attachments/assets/aacff3a7-b491-4adc-9f78-ba836db0194e" />
 <img width="1918" height="917" alt="Screenshot 2026-08-22 201201" src="https://github.com/user-attachments/assets/9d2669f2-85a0-4341-9a1e-bca52571150f" />
 <img width="1918" height="915" alt="Screenshot 2026-08-22 213531" src="https://github.com/user-attachments/assets/cbf027df-37fa-4723-94f8-1bc949eaef77" />

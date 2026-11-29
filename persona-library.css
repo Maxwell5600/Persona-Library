@@ -2921,3 +2921,9 @@ body.pl-active:not(.pl-native-override) #persona-library-native-toggle { display
 .pl-import-list { display: flex; flex-direction: column; gap: 8px; max-height: min(52vh, 420px); overflow-y: auto; overscroll-behavior: contain; }
 .pl-import-row { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--pl-border); }
 .pl-import-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+
+/* ---------- Merge dialog ---------- */
+.pl-merge-hint { font-size: 0.82em; opacity: 0.75; line-height: 1.4; }
+.pl-merge-opt { align-items: flex-start; }
+.pl-merge-opt input { margin-top: 3px; }
+.pl-dialog-label { font-weight: 600; margin-top: 4px; }

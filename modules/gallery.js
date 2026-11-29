@@ -338,17 +338,40 @@ export function createPersonaLibrary(container, adapter, options = {}) {
     // for the wrong persona, open devtools, inspect this persona's entry
     // in the native avatar list, and send me its id/class/attributes so
     // step 1 can be corrected too.
-    function openPersonaLore(id, name) {
+    async function openPersonaLore(id, name) {
         const avatarCandidates = [
             `#user_avatar_block [imgfile="${CSS.escape(id)}"]`,
             `#user_avatar_block [data-avatar="${CSS.escape(id)}"]`,
             `#user_avatar_block .avatar-container[title="${CSS.escape(id)}"]`,
             `#user_avatar_block img[src*="${CSS.escape(id)}"]`,
         ];
-        let avatarEl = null;
-        for (const sel of avatarCandidates) {
-            const found = document.querySelector(sel);
-            if (found) { avatarEl = found; break; }
+        const findEntry = () => {
+            for (const sel of avatarCandidates) {
+                const found = document.querySelector(sel);
+                if (found) return found;
+            }
+            return null;
+        };
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        let avatarEl = findEntry();
+        if (!avatarEl) {
+            // The native list is paginated, so a persona on another page isn't in the
+            // DOM at all. First widen the native page size (to 1000, or its largest
+            // option); if that isn't enough, jump the native list to this persona's page.
+            const sizer = document.querySelector('#PersonaManagement .J-paginationjs-size-changer select, #persona_pagination_container .J-paginationjs-size-changer select');
+            if (sizer) {
+                const opts = [...sizer.options];
+                const big = opts.find((o) => o.value === '1000') ?? opts.reduce((m, o) => (Number(o.value) > Number(m?.value ?? 0) ? o : m), null);
+                if (big && sizer.value !== big.value) {
+                    sizer.value = big.value;
+                    sizer.dispatchEvent(new Event('change', { bubbles: true }));
+                    for (let i = 0; i < 8 && !avatarEl; i++) { await wait(100); avatarEl = findEntry(); }
+                }
+            }
+            if (!avatarEl) {
+                try { adapter.revealInNativeList?.(id); } catch (e) { console.warn('[PersonaLibrary] could not jump the native list', e); }
+                for (let i = 0; i < 10 && !avatarEl; i++) { await wait(100); avatarEl = findEntry(); }
+            }
         }
         if (!avatarEl) {
             console.warn(`[PersonaLibrary] passthrough "Persona Lore": couldn't find "${name}"'s entry in the native avatar list using`, avatarCandidates,
@@ -1411,10 +1434,10 @@ export function createPersonaLibrary(container, adapter, options = {}) {
         // save) the old incarnation's text against the new one.
         if (id === selectedId) { sectionsDraft = null; variantsDraft = null; }
         try {
-            await fn();
+            const result = await fn();
             success = true;
             if (id === selectedId) dirty = false;
-            globalThis.toastr?.success?.(ok, 'Persona Library');
+            globalThis.toastr?.success?.(typeof ok === 'function' ? ok(result) : ok, 'Persona Library');
         } catch (e) {
             console.error('[PersonaLibrary] incarnation', e);
             globalThis.toastr?.error?.(`${fail} ${e?.message ?? ''}`.trim(), 'Persona Library');
@@ -1439,6 +1462,52 @@ export function createPersonaLibrary(container, adapter, options = {}) {
         const back = inc.active ? ' You will be returned to the original.' : '';
         if (!await askConfirm(`Delete incarnation \u201c${incarnationLabel(inc)}\u201d? Its description, sections, variants, bindings${n} are deleted permanently.${back} The original and any other incarnations are not affected.`)) return;
         await incarnationAction(p.id, () => adapter.deletePersonaIncarnation(p.id, inc.key), 'Incarnation deleted.', 'Could not delete incarnation.', { skipDirtyCheck: !inc.active });
+    }
+
+    /** Swap to base: the chosen incarnation becomes the main persona; the old main takes its place. */
+    async function swapIncarnationFlow(p, inc) {
+        const list = adapter.getPersonaIncarnations?.(p.id)?.list ?? [];
+        const orig = list.find((i) => i.isOriginal);
+        const from = incarnationLabel(inc);
+        const old = orig ? incarnationLabel(orig) : 'the current main persona';
+        if (!await askConfirm(`Make \u201c${from}\u201d the main persona?\n\n\u201c${from}\u201d becomes the main persona (the one that can\u2019t be deleted), and \u201c${old}\u201d takes its place in the list as an ordinary incarnation. Nothing is copied, merged or lost, and whichever one you\u2019re using now stays active.`)) return;
+        await incarnationAction(p.id, () => adapter.makePersonaIncarnationBase(p.id, inc.key), `\u201c${from}\u201d is now the main persona.`, 'Could not swap.');
+    }
+
+    /** Merge into base: fold an incarnation into the main persona, then remove it. */
+    function openMergeIncarnationDialog(p, inc) {
+        const label = incarnationLabel(inc);
+        const mk = (value, title, hint, checked = false) => {
+            const r = el('input', { type: 'radio', name: 'pl-merge-images', value, checked });
+            return { r, row: el('label', { class: 'pl-dialog-check pl-merge-opt' }, [r, el('span', {}, [el('b', { text: title }), el('div', { class: 'pl-merge-hint', text: hint })])]) };
+        };
+        const optMerge = mk('merge', 'Combine', 'Keep the main persona\u2019s photo and add this incarnation\u2019s gallery images (and its photo, as one more image) to the main\u2019s gallery.', true);
+        const optReplace = mk('replace', 'Replace', 'The main persona\u2019s photo and gallery are replaced by this incarnation\u2019s. The main\u2019s images are deleted.');
+        const optKeep = mk('keep', 'Keep the main\u2019s', 'Leave the main persona\u2019s photo and gallery untouched. This incarnation\u2019s images are discarded.');
+        const go = el('button', { class: 'pl-btn pl-primary', type: 'button', text: 'Merge' });
+        const cancel = el('button', { class: 'pl-btn', type: 'button', text: 'Cancel', onclick: () => closeDialog() });
+        go.onclick = async () => {
+            const mode = [optMerge, optReplace, optKeep].find((o) => o.r.checked)?.r.value ?? 'merge';
+            closeDialog();
+            await incarnationAction(p.id, () => adapter.mergePersonaIncarnationIntoBase(p.id, inc.key, { images: mode }), (r) => {
+                const bits = [];
+                if (r?.core) bits.push('description');
+                if (r?.sections) bits.push(`${r.sections} section${r.sections === 1 ? '' : 's'}`);
+                if (r?.variants) bits.push(`${r.variants} variant${r.variants === 1 ? '' : 's'}`);
+                if (r?.images) bits.push(`${r.images} image${r.images === 1 ? '' : 's'}`);
+                return `Merged \u201c${label}\u201d into the main persona${bits.length ? ` (added: ${bits.join(', ')})` : ' (nothing new to add)'}.`;
+            }, 'Could not merge.');
+        };
+        openDialog(el('div', { class: 'pl-dialog-modal' }, [
+            el('div', { class: 'pl-dialog-title', text: `Merge \u201c${label}\u201d into the main persona` }),
+            el('div', { class: 'pl-dialog-body' }, [
+                el('div', { class: 'pl-merge-hint', text: 'Everything this incarnation has that the main persona doesn\u2019t is added to the main persona, then this incarnation is removed. If both have a description, this one\u2019s is added as a new section; sections and variants the main lacks are added; the lorebook is only filled in if the main has none. The main\u2019s name and injection settings stay as they are.' }),
+                el('div', { class: 'pl-dialog-label', text: 'Photo & gallery' }),
+                optMerge.row, optReplace.row, optKeep.row,
+                el('div', { class: 'pl-sections-hint', text: 'You\u2019ll end up on the main persona. This can\u2019t be undone.' }),
+            ]),
+            el('div', { class: 'pl-dialog-actions' }, [cancel, go]),
+        ]));
     }
 
     /** "Manage incarnations…" / "Add incarnation…" from a menu. */
@@ -1682,6 +1751,21 @@ export function createPersonaLibrary(container, adapter, options = {}) {
             const deletable = (fresh?.list ?? []).filter((i) => !i.isOriginal);
             if (deletable.length) {
                 items.push('sep');
+                const pickMenu = (title, icon, act) => () => ctxMenu.open({
+                    x: r.left, y: r.bottom + 4, anchorRect: r,
+                    items: [
+                        { title },
+                        ...deletable.map((inc) => ({ icon, label: incarnationLabel(inc), onClick: () => act(inc) })),
+                        'sep',
+                        { icon: 'fa-arrow-left', label: 'Back', onClick: () => btn.click() },
+                    ],
+                });
+                if (adapter.makePersonaIncarnationBase) {
+                    items.push({ icon: 'fa-right-left', label: 'Make an incarnation the main persona\u2026', onClick: pickMenu('Make which incarnation the main persona?', 'fa-right-left', (inc) => swapIncarnationFlow(p, inc)) });
+                }
+                if (adapter.mergePersonaIncarnationIntoBase) {
+                    items.push({ icon: 'fa-code-merge', label: 'Merge an incarnation into the main\u2026', onClick: pickMenu('Merge which incarnation into the main?', 'fa-code-merge', (inc) => openMergeIncarnationDialog(p, inc)) });
+                }
                 // One entry here; the (possibly long) list of deletable incarnations
                 // opens as its own menu so this one never grows with them.
                 items.push({
@@ -1704,13 +1788,19 @@ export function createPersonaLibrary(container, adapter, options = {}) {
 
     // -- Export / Import ----------------------------------------------------
     function downloadJson(obj, filename) {
-        const blob = new Blob([JSON.stringify(obj)], { type: 'application/json' });
+        // Stringify one persona at a time: a file with galleries can be too big for one string.
+        const { personas, ...head } = obj;
+        const parts = [`${JSON.stringify(head).slice(0, -1)},"personas":[`];
+        (personas ?? []).forEach((p, i) => { if (i) parts.push(','); parts.push(JSON.stringify(p)); });
+        parts.push(']}');
+        const blob = new Blob(parts, { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = el('a', { href: url, download: filename });
         document.body.append(a);
         a.click();
         a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        return blob.size;
     }
 
     function openExportDialog() {
@@ -1723,6 +1813,7 @@ export function createPersonaLibrary(container, adapter, options = {}) {
         const countLine = el('div', { class: 'pl-pick-selected-line' });
         const scopeAll = el('input', { type: 'radio', name: 'pl-exp-scope', value: 'all', checked: true });
         const scopeMain = el('input', { type: 'radio', name: 'pl-exp-scope', value: 'main' });
+        const withGalleries = el('input', { type: 'checkbox' });
         const shown = () => { const q = norm(search.value).trim(); return all.filter((x) => !q || norm(x.name).includes(q)); };
         const updateCount = () => {
             countLine.textContent = picked.size ? `${picked.size} selected` : 'Nothing selected yet.';
@@ -1749,10 +1840,17 @@ export function createPersonaLibrary(container, adapter, options = {}) {
             exportGo.disabled = true; cancel.disabled = true; exportGo.textContent = 'Exporting\u2026';
             try {
                 const ids = all.filter((x) => picked.has(x.id)).map((x) => x.id);
-                const data = await adapter.exportPersonas(ids, { allIncarnations: !hasInc || scopeAll.checked });
+                const data = await adapter.exportPersonas(ids, {
+                    allIncarnations: !hasInc || scopeAll.checked,
+                    includeGalleries: withGalleries.checked,
+                    onProgress: (i, n, name) => { exportGo.textContent = `Exporting ${i}/${n}\u2026`; exportGo.title = name; },
+                });
                 if (!data.personas.length) throw new Error('Nothing could be exported.');
-                downloadJson(data, `persona-library-export-${new Date().toISOString().slice(0, 10)}.json`);
-                globalThis.toastr?.success?.(`Exported ${data.personas.length} persona${data.personas.length === 1 ? '' : 's'}.`, 'Persona Library');
+                const bytes = downloadJson(data, `persona-library-export-${new Date().toISOString().slice(0, 10)}.json`);
+                const mb = bytes / (1024 * 1024);
+                const extra = data.includesGalleries ? `, ${data.galleryImages} gallery image${data.galleryImages === 1 ? '' : 's'}` : '';
+                globalThis.toastr?.success?.(`Exported ${data.personas.length} persona${data.personas.length === 1 ? '' : 's'}${extra} (${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB).`, 'Persona Library');
+                if (data.galleryFailed) globalThis.toastr?.warning?.(`${data.galleryFailed} gallery image${data.galleryFailed === 1 ? '' : 's'} couldn\u2019t be read and ${data.galleryFailed === 1 ? 'was' : 'were'} left out.`, 'Persona Library');
                 closeDialog();
             } catch (e) {
                 console.error('[PersonaLibrary] export failed', e);
@@ -1774,7 +1872,8 @@ export function createPersonaLibrary(container, adapter, options = {}) {
                 countLine,
                 hasInc && el('label', { class: 'pl-dialog-check' }, [scopeAll, el('span', { text: 'Include ALL incarnations' })]),
                 hasInc && el('label', { class: 'pl-dialog-check' }, [scopeMain, el('span', { text: 'Original persona only (skip other incarnations)' })]),
-                el('div', { class: 'pl-sections-hint', text: 'Saves each persona\u2019s description, sections, variants, settings and one portrait per incarnation. Image galleries, image bindings, character/chat locks and folders are not included.' }),
+                el('label', { class: 'pl-dialog-check' }, [withGalleries, el('span', { text: 'Include image galleries (can make the file very large)' })]),
+                el('div', { class: 'pl-sections-hint', text: 'Always saved: each persona\u2019s description, sections, variants, settings and one portrait per incarnation. Optional: the full gallery images, at their original quality. Image bindings, character/chat locks and folders are never included.' }),
             ].filter(Boolean)),
             el('div', { class: 'pl-dialog-actions' }, [cancel, exportGo]),
         ]));
@@ -1810,7 +1909,7 @@ export function createPersonaLibrary(container, adapter, options = {}) {
             return el('div', { class: 'pl-import-row' }, [
                 el('div', { class: 'pl-import-name' }, [
                     el('span', { class: 'pl-pick-name', text: p.name }),
-                    el('span', { class: 'pl-pick-meta', text: `${n} incarnation${n === 1 ? '' : 's'}${p.match ? ' \u00b7 already in your library' : ''}` }),
+                    el('span', { class: 'pl-pick-meta', text: `${n} incarnation${n === 1 ? '' : 's'}${p.galleryImages ? ` \u00b7 ${p.galleryImages} gallery image${p.galleryImages === 1 ? '' : 's'}` : ''}${p.match ? ' \u00b7 already in your library' : ''}` }),
                 ]),
                 sel,
             ]);
@@ -1840,7 +1939,7 @@ export function createPersonaLibrary(container, adapter, options = {}) {
             el('div', { class: 'pl-dialog-body' }, [
                 el('div', { class: 'pl-pick-selected-line', text: `${fileName} \u2014 ${parsed.personas.length} persona${parsed.personas.length === 1 ? '' : 's'}` }),
                 el('div', { class: 'pl-import-list' }, rows),
-                el('div', { class: 'pl-sections-hint', text: 'Nothing is overwritten. Image galleries aren\u2019t part of export files, so imported personas start with just their portrait.' }),
+                el('div', { class: 'pl-sections-hint', text: parsed.personas.some((x) => x.galleryImages) ? 'Nothing is overwritten. Gallery images in the file are added to the imported personas (this can take a while for large files).' : 'Nothing is overwritten. This file has no image galleries, so imported personas start with just their portrait.' }),
             ]),
             el('div', { class: 'pl-dialog-actions' }, [cancel, go]),
         ]));

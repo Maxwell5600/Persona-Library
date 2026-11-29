@@ -16,6 +16,18 @@
  */
 export const CHANGELOG = [
     {
+        version: '1.12.0',
+        added: [
+            "Merge an incarnation into the main persona (incarnation dropdown \u2192 \u201cMerge an incarnation into the main\u2026\u201d). Everything the incarnation has that the main lacks is added to the main persona, then the incarnation is removed. Photo & gallery: Combine (keep the main\u2019s photo, add the incarnation\u2019s images), Replace (the main\u2019s photo and gallery are replaced), or Keep the main\u2019s (the incarnation\u2019s images are discarded).",
+            "Make an incarnation the main persona (dropdown \u2192 \u201cMake an incarnation the main persona\u2026\u201d). The chosen incarnation becomes the main (non-deletable) persona and the old main takes its place in the list as an ordinary incarnation. Nothing is copied or lost, and chats locked to either one still get the same content back.",
+            "Export can now include image galleries (optional checkbox, off by default). Gallery images are saved at their original quality inside the file, so it can become very large; Import adds them back, including each incarnation\u2019s own gallery.",
+        ],
+        fixed: [
+            "The Persona Lore button no longer fails for personas that sit on another page of SillyTavern\u2019s native (paginated) persona list: it widens the native page size to 1000, or jumps the native list to the right page, before opening the lorebook picker.",
+            "Imported template sections keep their fields.",
+        ],
+    },
+    {
         version: '1.11.1',
         changed: [
             "Incarnation dropdown: the delete entries no longer pile up in the menu. There is now a single \u201cDelete an incarnation\u2026\u201d entry that opens its own list of the incarnations that can be deleted (with a Back item).",
