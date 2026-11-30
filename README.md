@@ -5,6 +5,10 @@ the native Persona Management panel with a full-bleed image grid and a proper
 detail view — browse, create, edit, and organize your personas the way you'd
 browse characters, instead of scrolling a cramped avatar strip.
 
+<img width="1906" height="918" alt="Screenshot 2026-11-28 214034" src="https://github.com/user-attachments/assets/3cc941dc-d735-435e-baea-7956ec26de4f" />
+<img width="1912" height="918" alt="Screenshot 2026-11-28 214406" src="https://github.com/user-attachments/assets/ae4093b1-c194-4ab8-955b-a8409d1d2b50" />
+
+The Screenshots below are older and slightly outdated but still give a good idea of what the Extension does While i am in the process of updating to newer screenshots (Or a Video of some kind hopefully) 
 <img width="1918" height="922" alt="Screenshot 2026-08-22 201148" src="https://github.com/user-attachments/assets/aacff3a7-b491-4adc-9f78-ba836db0194e" />
 <img width="1918" height="917" alt="Screenshot 2026-08-22 201201" src="https://github.com/user-attachments/assets/9d2669f2-85a0-4341-9a1e-bca52571150f" />
 <img width="1918" height="915" alt="Screenshot 2026-08-22 213531" src="https://github.com/user-attachments/assets/cbf027df-37fa-4723-94f8-1bc949eaef77" />
