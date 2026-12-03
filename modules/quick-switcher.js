@@ -257,11 +257,13 @@ function sortPersonas(list, sortKey) {
 function ensureTokenCounts(list, adapter, onSettled) {
     if (typeof adapter.getTokenCount !== 'function') return;
     const myRun = ++tokenRunId;
-    const pending = list.filter((p) => tokenCache.get(p.id)?.desc !== (p.description ?? ''));
+    // Count what the persona actually injects (core + Sections), not just the core preview text.
+    const textOf = (p) => p.tokenText ?? p.description ?? '';
+    const pending = list.filter((p) => tokenCache.get(p.id)?.desc !== textOf(p));
     if (!pending.length) return;
-    Promise.all(pending.map((p) => adapter.getTokenCount(p.description ?? '')
-        .then((count) => { tokenCache.set(p.id, { desc: p.description ?? '', count }); })
-        .catch(() => { tokenCache.set(p.id, { desc: p.description ?? '', count: 0 }); })))
+    Promise.all(pending.map((p) => adapter.getTokenCount(textOf(p))
+        .then((count) => { tokenCache.set(p.id, { desc: textOf(p), count }); })
+        .catch(() => { tokenCache.set(p.id, { desc: textOf(p), count: 0 }); })))
         .then(() => { if (myRun === tokenRunId) onSettled(); });
 }
 

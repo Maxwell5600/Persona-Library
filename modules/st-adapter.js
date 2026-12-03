@@ -744,13 +744,18 @@ export function getPersonas() {
     const incs = incStore();
     return Object.entries(personas).map(([id, name], index) => {
         const d = descs[id] ?? {};
+        const sec = store[id];
         return {
             id,
             name: typeof name === 'string' ? name : (name?.name ?? id),
             image: avatarUrl(id),
             // Prefer the clean "core" text for previews if we have one, so
             // section markup ([Outfit: ...] etc.) doesn't clutter the grid.
-            description: store[id]?.core ?? d.description ?? '',
+            description: sec?.core ?? d.description ?? '',
+            // The text the persona really injects (core + enabled Sections;
+            // Variants are generation-time only). Token counts use this, not
+            // the core-only preview text above.
+            tokenText: sec ? composeDescription(sec.core ?? '', sec.sections ?? []) : (d.description ?? ''),
             position: d.position,
             depth: d.depth ?? 2,
             role: d.role ?? 0,

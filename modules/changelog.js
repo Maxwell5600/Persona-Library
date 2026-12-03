@@ -16,6 +16,12 @@
  */
 export const CHANGELOG = [
     {
+        version: '1.12.2',
+        fixed: [
+            "Sorting by token count now counts a persona\u2019s Sections as well as its core description (everything it actually injects, except Variants, which only apply at generation time). This applies to both the gallery and the Quick Switcher.",
+        ],
+    },
+    {
         version: '1.12.1',
         fixed: [
             "Merging an incarnation no longer adds its old description as a new \u201c(core)\u201d section. Only the text the main persona doesn\u2019t already have is added to the main\u2019s own description, and a same-titled section is merged into the existing one instead of duplicated.",

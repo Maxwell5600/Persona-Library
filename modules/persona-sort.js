@@ -35,11 +35,13 @@ export function createTokenCounter() {
         ensure(list, adapter, onSettled) {
             if (typeof adapter.getTokenCount !== 'function') return;
             const myRun = ++runId;
-            const pending = list.filter((p) => cache.get(p.id)?.desc !== (p.description ?? ''));
+            // Count what the persona actually injects (core + Sections), not just the core preview text.
+            const textOf = (p) => p.tokenText ?? p.description ?? '';
+            const pending = list.filter((p) => cache.get(p.id)?.desc !== textOf(p));
             if (!pending.length) return;
-            Promise.all(pending.map((p) => adapter.getTokenCount(p.description ?? '')
-                .then((count) => { cache.set(p.id, { desc: p.description ?? '', count }); })
-                .catch(() => { cache.set(p.id, { desc: p.description ?? '', count: 0 }); })))
+            Promise.all(pending.map((p) => adapter.getTokenCount(textOf(p))
+                .then((count) => { cache.set(p.id, { desc: textOf(p), count }); })
+                .catch(() => { cache.set(p.id, { desc: textOf(p), count: 0 }); })))
                 .then(() => { if (myRun === runId) onSettled(); });
         },
     };

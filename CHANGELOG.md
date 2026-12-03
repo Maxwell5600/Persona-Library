@@ -9,6 +9,11 @@ nothing parses one from the other on purpose, so both stay simple and
 independently correct. If you add an entry to one, add the matching one to
 the other.
 
+## v1.12.2
+
+### Fixed
+- Sorting by token count now includes a persona's Sections, not just its core description (Variants still aren't counted — they only apply at generation time). Applies to the gallery and the Quick Switcher.
+
 ## v1.12.1
 
 ### Fixed
