@@ -6,13 +6,17 @@ detail view — browse, create, edit, and organize your personas the way you'd
 browse characters, instead of scrolling a cramped avatar strip.
 
 <img width="1906" height="918" alt="Screenshot 2026-11-28 214034" src="https://github.com/user-attachments/assets/3cc941dc-d735-435e-baea-7956ec26de4f" />
+<img width="1918" height="912" alt="Screenshot 2026-12-12 231658" src="https://github.com/user-attachments/assets/0d2b9bb8-308a-49a7-8795-8cb5c6fc5ffa" />
+<img width="1911" height="912" alt="Screenshot 2026-12-12 231720" src="https://github.com/user-attachments/assets/c7d0d657-583a-4dd6-91c2-80e982b8b523" />
+<img width="1915" height="916" alt="Screenshot 2026-12-12 231818" src="https://github.com/user-attachments/assets/c65e00a6-1a3d-4449-8728-f3e7352b2d89" />
 <img width="1912" height="918" alt="Screenshot 2026-11-28 214406" src="https://github.com/user-attachments/assets/ae4093b1-c194-4ab8-955b-a8409d1d2b50" />
+ 
+<img width="1918" height="916" alt="Screenshot 2026-12-12 230948" src="https://github.com/user-attachments/assets/dc162717-6c19-4604-8e70-4d44e014f2cd" />
+<img width="1918" height="917" alt="Screenshot 2026-12-12 231018" src="https://github.com/user-attachments/assets/95206044-2634-4e79-8a47-45056fa134c3" />
+<img width="1918" height="916" alt="Screenshot 2026-12-12 231035" src="https://github.com/user-attachments/assets/fcffabc4-233d-4bad-84ff-897108077d68" />
+<img width="1918" height="915" alt="Screenshot 2026-12-12 231253" src="https://github.com/user-attachments/assets/8336f6d6-6a5c-4de3-bb40-57018a29b960" />
 
-The Screenshots below are older and slightly outdated but still give a good idea of what the Extension does While i am in the process of updating to newer screenshots (Or a Video of some kind hopefully) 
-<img width="1918" height="922" alt="Screenshot 2026-08-22 201148" src="https://github.com/user-attachments/assets/aacff3a7-b491-4adc-9f78-ba836db0194e" />
-<img width="1918" height="917" alt="Screenshot 2026-08-22 201201" src="https://github.com/user-attachments/assets/9d2669f2-85a0-4341-9a1e-bca52571150f" />
-<img width="1918" height="915" alt="Screenshot 2026-08-22 213531" src="https://github.com/user-attachments/assets/cbf027df-37fa-4723-94f8-1bc949eaef77" />
-<img width="1918" height="912" alt="Screenshot 2026-08-22 213729" src="https://github.com/user-attachments/assets/0bec657b-bc79-4a24-ae45-dce488591831" />
+The Screenshots below are older and slightly outdated but still give a good idea of what the Extension does While i am in the process of updating to newer screenshots (Or a Video of some kind hopefully)
 <img width="1918" height="915" alt="Screenshot 2026-08-22 213550" src="https://github.com/user-attachments/assets/584f379c-39fa-4367-bfa5-de9627ecca9f" />
 <img width="1918" height="916" alt="Screenshot 2026-08-22 214300" src="https://github.com/user-attachments/assets/6c9ef99b-45c0-4855-981b-989c22382618" />
 <img width="1915" height="922" alt="Screenshot 2026-08-22 213500" src="https://github.com/user-attachments/assets/30ddce2b-c087-4ce9-9606-cc4b018077be" />
